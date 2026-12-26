@@ -19,6 +19,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/glamour/v2/ansi"
+	"charm.land/glamour/v2/styles"
 )
 
 func TestNewModelLoadsDocumentBody(t *testing.T) {
@@ -808,5 +809,58 @@ func TestPagerResizeKeepsImages(t *testing.T) {
 	m, _ = m.update(render())
 	if m.pendingContent != "" || !strings.ContainsRune(m.viewport.GetContent(), kittyPlaceholder) {
 		t.Error("expected the content to be shown without rewriting its graphics")
+	}
+}
+
+func TestBackgroundColorMsgRerendersAutoDocument(t *testing.T) {
+	path := writeTestDocument(t, "# Title\n\n`code`\n")
+	cfg := Config{
+		Path:            path,
+		GlamourEnabled:  true,
+		GlamourStyle:    "auto",
+		GlamourMaxWidth: 80,
+	}
+	m := newModel(cfg, "").(model)
+	m.common.hasDarkBackground = true
+	m.pager.setSize(80, 24)
+
+	// Send a light background color message; auto document must re-render in light style.
+	updated, cmd := m.Update(tea.BackgroundColorMsg{Color: color.RGBA{R: 255, G: 255, B: 255, A: 255}})
+	m = updated.(model)
+	if m.common.hasDarkBackground {
+		t.Fatal("expected hasDarkBackground to become false on light BackgroundColorMsg")
+	}
+	if cmd == nil {
+		t.Fatal("expected re-render command when background polarity changed in auto mode")
+	}
+
+	lightOut, _, err := glamourRender(m.pager, m.pager.currentDocument.Body, false)
+	if err != nil {
+		t.Fatalf("glamourRender failed: %v", err)
+	}
+	if !strings.Contains(lightOut, *styles.LightStyleConfig.Code.BackgroundColor) {
+		// Light inline code uses ANSI color 254 background ("48;5;254").
+		if !strings.Contains(lightOut, "48;5;254") {
+			t.Fatalf("expected light style ANSI sequence 48;5;254, got %q", lightOut)
+		}
+	}
+
+	// Explicit non-auto style should not override rendered style on BackgroundColorMsg.
+	mPinned := newModel(Config{
+		Path:            path,
+		GlamourEnabled:  true,
+		GlamourStyle:    "dark",
+		GlamourMaxWidth: 80,
+	}, "").(model)
+	mPinned.common.hasDarkBackground = true
+	mPinned.pager.setSize(80, 24)
+	updatedPinned, _ := mPinned.Update(tea.BackgroundColorMsg{Color: color.RGBA{R: 255, G: 255, B: 255, A: 255}})
+	mPinned = updatedPinned.(model)
+	darkOut, _, err := glamourRender(mPinned.pager, mPinned.pager.currentDocument.Body, false)
+	if err != nil {
+		t.Fatalf("glamourRender failed: %v", err)
+	}
+	if !strings.Contains(darkOut, "48;5;236") {
+		t.Fatalf("expected pinned dark style ANSI sequence 48;5;236, got %q", darkOut)
 	}
 }

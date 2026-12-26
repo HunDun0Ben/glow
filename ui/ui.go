@@ -95,11 +95,12 @@ func (s state) String() string {
 
 // Common stuff we'll need to access in all models.
 type commonModel struct {
-	cfg    Config
-	cwd    string
-	width  int
-	height int
-	styles Styles
+	cfg               Config
+	cwd               string
+	width             int
+	height            int
+	styles            Styles
+	hasDarkBackground bool
 
 	// imageProtocol is the graphics protocol resolved for the TUI. It is
 	// ImageProtocolNone until the terminal is known to support displaying
@@ -138,9 +139,17 @@ func (m *model) unloadDocument() []tea.Cmd {
 }
 
 func newModel(cfg Config, content string) tea.Model {
+	if cfg.GlamourStyle == "" {
+		cfg.GlamourStyle = "auto"
+	}
+	hasDark := true
+	if d, ok := utils.DetectFallbackDarkBackground(); ok {
+		hasDark = d
+	}
 	common := commonModel{
-		cfg:    cfg,
-		styles: newStyles(true),
+		cfg:               cfg,
+		styles:            newStyles(hasDark),
+		hasDarkBackground: hasDark,
 	}
 	if cfg.Images {
 		switch cfg.ImageProtocol {
@@ -233,8 +242,14 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	switch msg := msg.(type) {
 	case tea.BackgroundColorMsg:
+		prevDark := m.common.hasDarkBackground
+		m.common.hasDarkBackground = msg.IsDark()
 		m.common.styles = newStyles(msg.IsDark())
 		m.stash.stylePaginators(m.common.styles)
+		if m.state == stateShowDocument && m.common.cfg.GlamourStyle == "auto" && prevDark != m.common.hasDarkBackground {
+			body := string(utils.RemoveFrontmatter([]byte(m.pager.currentDocument.Body)))
+			cmds = append(cmds, renderWithGlamour(m.pager, body))
+		}
 	case tea.KeyPressMsg:
 		switch msg.String() {
 		case "esc":

@@ -643,7 +643,7 @@ func glamourRender(m pagerModel, markdown string, loadRemoteImages bool) (string
 	}
 
 	options := []glamour.TermRendererOption{
-		utils.GlamourStyle(m.common.cfg.GlamourStyle, isCode),
+		utils.GlamourStyleWithBackground(m.common.cfg.GlamourStyle, isCode, m.common.hasDarkBackground),
 		glamour.WithWordWrap(width),
 	}
 

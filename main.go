@@ -40,6 +40,7 @@ var (
 	pager            bool
 	tui              bool
 	style            string
+	styleFlagChanged bool
 	width            uint
 	showAllFiles     bool
 	showLineNumbers  bool
@@ -192,16 +193,12 @@ func validateOptions(cmd *cobra.Command) error {
 
 	// validate the glamour style
 	style = viper.GetString("style")
+	styleFlagChanged = cmd.Flags().Changed("style")
 	if err := validateStyle(style); err != nil {
 		return err
 	}
 
 	isTerminal := term.IsTerminal(int(os.Stdout.Fd()))
-	// We want to use a special no-TTY style, when stdout is not a terminal
-	// and there was no specific style passed by arg
-	if !isTerminal && !cmd.Flags().Changed("style") {
-		style = "notty"
-	}
 
 	// Detect terminal width
 	if !cmd.Flags().Changed("width") { //nolint:nestif
@@ -400,8 +397,11 @@ func runTUI(path string, content string) error {
 		return fmt.Errorf("error parsing config: %v", err)
 	}
 
-	// use style set in env, or auto if unset
-	if err := validateStyle(cfg.GlamourStyle); err != nil {
+	// Use style passed via CLI flag when specified; otherwise respect
+	// GLAMOUR_STYLE env var or fall back to config/default style.
+	if styleFlagChanged {
+		cfg.GlamourStyle = style
+	} else if err := validateStyle(cfg.GlamourStyle); err != nil {
 		cfg.GlamourStyle = style
 	}
 

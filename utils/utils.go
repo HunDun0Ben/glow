@@ -12,7 +12,6 @@ import (
 	"charm.land/glamour/v2"
 	"charm.land/glamour/v2/ansi"
 	"charm.land/glamour/v2/styles"
-	"charm.land/lipgloss/v2"
 	"github.com/mitchellh/go-homedir"
 )
 
@@ -73,8 +72,14 @@ func IsMarkdownFile(filename string) bool {
 
 // GlamourStyle returns a glamour.TermRendererOption based on the given style.
 func GlamourStyle(style string, isCode bool) glamour.TermRendererOption {
+	return GlamourStyleWithBackground(style, isCode, DetectAutoDarkBackground())
+}
+
+// GlamourStyleWithBackground returns a glamour.TermRendererOption based on
+// the given style, resolving "auto" using hasDarkBackground.
+func GlamourStyleWithBackground(style string, isCode bool, hasDarkBackground bool) glamour.TermRendererOption {
 	return func(tr *glamour.TermRenderer) error {
-		styleConfig, err := styleConfigFor(style, isCode)
+		styleConfig, err := styleConfigFor(style, isCode, hasDarkBackground)
 		if err != nil {
 			return err
 		}
@@ -88,10 +93,15 @@ func GlamourStyle(style string, isCode bool) glamour.TermRendererOption {
 	}
 }
 
-func styleConfigFor(style string, isCode bool) (ansi.StyleConfig, error) {
+func styleConfigFor(style string, isCode bool, hasDarkBackground bool) (ansi.StyleConfig, error) {
+	resolvedAuto := styles.LightStyle
+	if hasDarkBackground {
+		resolvedAuto = styles.DarkStyle
+	}
+
 	if !isCode {
 		if style == "auto" {
-			style = styles.DarkStyle
+			style = resolvedAuto
 		}
 		if cfg, ok := styles.DefaultStyles[style]; ok {
 			return *cfg, nil
@@ -103,11 +113,7 @@ func styleConfigFor(style string, isCode bool) (ansi.StyleConfig, error) {
 	// remove the indentation.
 	switch style {
 	case "auto":
-		if lipgloss.HasDarkBackground(os.Stdin, os.Stdout) {
-			style = styles.DarkStyle
-		} else {
-			style = styles.LightStyle
-		}
+		style = resolvedAuto
 	case styles.TokyoNightStyle:
 		style = styles.DraculaStyle
 	case styles.DarkStyle, styles.LightStyle, styles.PinkStyle,
